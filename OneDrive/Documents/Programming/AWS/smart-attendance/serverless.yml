@@ -1,0 +1,161 @@
+service: smart-attendance
+
+frameworkVersion: '3'
+
+provider:
+  name: aws
+  runtime: python3.9
+  region: ap-south-1
+  memorySize: 256
+  timeout: 15
+  environment:
+    S3_BUCKET: ${self:custom.bucketName}
+    COLLEGE_DOMAIN: 'college.edu'
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - s3:GetObject
+            - s3:PutObject
+          Resource: "arn:aws:s3:::${self:custom.bucketName}/*"
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:Query
+          Resource: 
+            - "arn:aws:dynamodb:${aws:region}:${aws:accountId}:table/${self:custom.tableName}"
+            - "arn:aws:dynamodb:${aws:region}:${aws:accountId}:table/${self:custom.tableName}/index/*"
+
+custom:
+  tableName: smart-attendance-table-${sls:stage}
+  bucketName: smart-attendance-faces-${sls:stage}-${aws:accountId}
+
+functions:
+  markAttendance:
+    handler: backend/handlers/attendance/mark_attendance.handler
+    events:
+      - httpApi:
+          path: /attendance/mark
+          method: post
+
+  viewAttendance:
+    handler: backend/handlers/attendance/view_attendance.handler
+    events:
+      - httpApi:
+          path: /attendance/student/{id}
+          method: get
+      - httpApi:
+          path: /attendance/class/{id}
+          method: get
+
+  createSession:
+    handler: backend/handlers/attendance/create_session.handler
+    events:
+      - httpApi:
+          path: /attendance/session
+          method: post
+
+  faceRegister:
+    handler: backend/handlers/face/face_register.handler
+    events:
+      - httpApi:
+          path: /face/register
+          method: post
+
+  faceVerify:
+    handler: backend/handlers/face/face_verify.handler
+    events:
+      - httpApi:
+          path: /face/verify
+          method: post
+
+  reportGenerate:
+    handler: backend/handlers/reports/report_generate.handler
+    events:
+      - httpApi:
+          path: /reports/{id}
+          method: get
+
+  preSignUp:
+    handler: backend/handlers/auth/pre_signup.handler
+    events:
+      - cognitoUserPool:
+          pool: SmartAttendanceUserPool
+          trigger: PreSignUp
+          existing: true
+
+resources:
+  Resources:
+    SmartAttendanceTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: ${self:custom.tableName}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: PK
+            AttributeType: S
+          - AttributeName: SK
+            AttributeType: S
+          - AttributeName: GSI1PK
+            AttributeType: S
+          - AttributeName: GSI1SK
+            AttributeType: S
+        KeySchema:
+          - AttributeName: PK
+            KeyType: HASH
+          - AttributeName: SK
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          - IndexName: GSI1
+            KeySchema:
+              - AttributeName: GSI1PK
+                KeyType: HASH
+              - AttributeName: GSI1SK
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+              
+    FacesBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ${self:custom.bucketName}
+        CorsConfiguration:
+          CorsRules:
+            - AllowedHeaders: ['*']
+              AllowedMethods: [GET, PUT, POST, DELETE, HEAD]
+              AllowedOrigins: ['*']
+        LifecycleConfiguration:
+          Rules:
+            - Id: DeleteTempAttendanceImages
+              Prefix: attendance-temp/
+              Status: Enabled
+              ExpirationInDays: 1
+              
+    CognitoUserPoolSmartAttendanceUserPool:
+      Type: AWS::Cognito::UserPool
+      Properties:
+        UserPoolName: smart-attendance-users-${sls:stage}
+        UsernameAttributes:
+          - email
+        AutoVerifiedAttributes:
+          - email
+        Policies:
+          PasswordPolicy:
+            MinimumLength: 8
+            RequireUppercase: true
+            RequireLowercase: true
+            RequireNumbers: true
+            RequireSymbols: true
+            
+    CognitoUserPoolClient:
+      Type: AWS::Cognito::UserPoolClient
+      Properties:
+        ClientName: smart-attendance-web-client
+        UserPoolId: !Ref CognitoUserPoolSmartAttendanceUserPool
+        GenerateSecret: false
+        ExplicitAuthFlows:
+          - ALLOW_USER_SRP_AUTH
+          - ALLOW_REFRESH_TOKEN_AUTH

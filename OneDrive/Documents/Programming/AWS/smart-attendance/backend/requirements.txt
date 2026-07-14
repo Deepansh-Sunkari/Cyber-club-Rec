@@ -1,0 +1,6 @@
+# SmartAttend Lambda Dependencies
+# Pin versions for reproducible deployments
+
+boto3>=1.35.0
+botocore>=1.35.0
+python-dateutil>=2.9.0

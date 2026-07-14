@@ -1,0 +1,1 @@
+"""SmartAttend Backend — Shared module."""
