@@ -1,0 +1,3 @@
+export interface TeamMember{id:string;name:string;role:string;category:'faculty'|'student';department:string;year?:string;image:string;linkedin?:string}
+export const facultyCoordinators:TeamMember[]=[{id:'F01',name:'',role:'Faculty Coordinator',category:'faculty',department:'CSE — Cyber Security',image:''},{id:'F02',name:'',role:'Faculty Coordinator',category:'faculty',department:'CSE — Cyber Security',image:''}];
+export const studentCoordinators:TeamMember[]=[{id:'S01',name:'',role:'Student Coordinator',category:'student',department:'',year:'',image:''},{id:'S02',name:'',role:'Student Coordinator',category:'student',department:'',year:'',image:''},{id:'S03',name:'',role:'Student Coordinator',category:'student',department:'',year:'',image:''}];
